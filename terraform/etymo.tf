@@ -2,6 +2,22 @@
 # Storage & Artifacts
 # --------------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------------
+# Container Registry
+# --------------------------------------------------------------------------------
+resource "aws_ecr_repository" "etymo_ecr" {
+  name                 = "${local.environment}/etymo-be"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  force_delete = true
+
+  tags = { Name = "${local.environment}-etymo-be" }
+}
+
 # Etymo Frontend Assets Bucket
 resource "aws_s3_bucket" "etymo_fe_bucket" {
   bucket        = "${local.name_prefix}-fe-etymo-assets-${local.account_id}"
@@ -327,7 +343,7 @@ resource "aws_ecs_task_definition" "etymo_task" {
   container_definitions = jsonencode([
     {
       name      = "etymo"
-      image     = "${data.aws_caller_identity.current.account_id}.dkr-ecr.${local.region}.on.aws/dev/etymo-be:latest"
+      image     = "${replace(replace(aws_ecr_repository.etymo_ecr.repository_url, ".amazonaws.com", ".on.aws"), ".dkr.ecr.", ".dkr-ecr.")}:latest"
       cpu       = 0
       memory    = 128
       essential = true

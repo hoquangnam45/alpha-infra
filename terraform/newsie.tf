@@ -2,6 +2,22 @@
 # Storage & Artifacts
 # --------------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------------
+# Container Registry
+# --------------------------------------------------------------------------------
+resource "aws_ecr_repository" "newsie_ecr" {
+  name                 = "${local.environment}/newsie-be"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  force_delete = true
+
+  tags = { Name = "${local.environment}-newsie-be" }
+}
+
 # Newsie Frontend Assets Bucket
 resource "aws_s3_bucket" "newsie_fe_bucket" {
   bucket        = "${local.name_prefix}-fe-newsie-assets-${local.account_id}"
@@ -327,7 +343,7 @@ resource "aws_ecs_task_definition" "newsie_task" {
   container_definitions = jsonencode([
     {
       name      = "newsie"
-      image     = "${data.aws_caller_identity.current.account_id}.dkr-ecr.${local.region}.on.aws/dev/newsie-be:latest"
+      image     = "${replace(replace(aws_ecr_repository.newsie_ecr.repository_url, ".amazonaws.com", ".on.aws"), ".dkr.ecr.", ".dkr-ecr.")}:latest"
       cpu       = 0
       memory    = 128
       essential = true
