@@ -14,6 +14,8 @@ variable "cloudflare_zone_id" {
   type        = string
 }
 
+data "cloudflare_ip_ranges" "cloudflare" {}
+
 provider "cloudflare" {
   api_token = var.cloudflare_api_token
 }

@@ -26,9 +26,6 @@ resource "aws_s3_bucket_versioning" "newsie_fe_bucket_versioning" {
 # --------------------------------------------------------------------------------
 # Frontend Hosting (S3 + Cloudflare Cache)
 # --------------------------------------------------------------------------------
-
-data "cloudflare_ip_ranges" "cloudflare" {}
-
 resource "aws_s3_bucket_website_configuration" "newsie_fe_website" {
   bucket = aws_s3_bucket.newsie_fe_bucket.id
 
@@ -72,6 +69,7 @@ resource "aws_s3_bucket_policy" "newsie_fe_policy" {
       }
     ]
   })
+  depends_on = [aws_s3_bucket_public_access_block.newsie_fe_bucket_block]
 }
 
 # --------------------------------------------------------------------------------
@@ -88,16 +86,16 @@ resource "cloudflare_record" "newsie_fe_cf_record" {
 }
 
 # API: newsie-dev-alpha.alphabkteam.ovh/api/* -> api-dev-alpha.alphabkteam.ovh/newsie/* -> newsie ECS service (registered automatically when ecs service startup)
-resource "cloudflare_workers_route" "router_route" {
+resource "cloudflare_workers_route" "newsie_router_route" {
   zone_id     = var.cloudflare_zone_id
   pattern     = "newsie-${local.name_prefix}.alphabkteam.ovh/*"
-  script_name = cloudflare_workers_script.router.name
+  script_name = cloudflare_workers_script.newsie_router.name
 }
 
-resource "cloudflare_workers_script" "router" {
+resource "cloudflare_workers_script" "newsie_router" {
   account_id = var.cloudflare_account_id
   name       = "newsie-router"
-  content    = templatefile("${path.module}/worker-script/index.js", {
+  content    = templatefile("${path.module}/worker-script/newsie.js", {
     s3_endpoint = aws_s3_bucket_website_configuration.newsie_fe_website.website_endpoint
   })
   module     = true
