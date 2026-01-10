@@ -182,7 +182,8 @@ resource "aws_iam_policy" "newsie_github_actions_policy" {
         Action = "iam:PassRole"
         Resource = [
           aws_iam_role.ecs_task_execution_role.arn,
-          aws_iam_role.api_ecs_node_role.arn 
+          aws_iam_role.api_ecs_node_role.arn,
+          aws_iam_role.newsie_task_role.arn
         ]
       },
       # S3 Permissions (for Frontend Deploy)
