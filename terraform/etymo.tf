@@ -337,15 +337,15 @@ resource "aws_ecs_task_definition" "etymo_task" {
   requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
   task_role_arn            = aws_iam_role.etymo_task_role.arn
-  cpu                      = 512
-  memory                   = 128
+  cpu                      = 128
+  memory                   = 84
 
   container_definitions = jsonencode([
     {
       name      = "etymo"
       image     = "${replace(replace(aws_ecr_repository.etymo_ecr.repository_url, ".amazonaws.com", ".on.aws"), ".dkr.ecr.", ".dkr-ecr.")}:latest"
       cpu       = 0
-      memory    = 128
+      memory    = 84
       essential = true
 
       environment = []

@@ -99,10 +99,10 @@
 # - Locking: Disabled (DynamoDB skipped)
 #
 # Security:
-# - LB SG: Allows all ingress from API SG, HTTP/HTTPS from Cloudflare (IPv4/IPv6), all egress
-# - API SG: Allows all ingress from LB SG, all egress
-# - DB SG:  Allows TCP/5432 ingress from API SG only, all egress
-#   * Database is ONLY accessible from application containers (API)
+# - LB SG: Allows all ingress from API SG, All ingress from DB SG, HTTP/HTTPS from Cloudflare (IPv4/IPv6), all egress
+# - API SG: Allows all ingress from LB SG, all ingress from DB SG, all egress
+# - DB SG:  Allows All ingress from API SG, All ingress from LB SG, all egress
+#   * Database is accessible from application containers (API) and Load Balancer (LB)
 #
 # Storage:
 # - EBS: gp3 volumes (8GB for LB, API, and DB data) - encrypted at no extra cost
@@ -550,7 +550,7 @@ resource "aws_security_group" "lb_sg" {
   tags = { Name = "${local.name_prefix}-lb-sg" }
 }
 
-resource "aws_security_group" "api_ecs_sg" {
+resource "aws_security_group" "api_sg" {
   name        = "${local.name_prefix}-api-ecs-sg"
   description = "Security group for API ECS instances"
   vpc_id      = aws_vpc.main_vpc.id
@@ -563,6 +563,22 @@ resource "aws_security_group" "api_ecs_sg" {
     ipv6_cidr_blocks = ["::/0"]
   }
   tags = { Name = "${local.name_prefix}-ecs-sg" }
+}
+
+resource "aws_security_group" "db_sg" {
+  name        = "${local.name_prefix}-db-sg"
+  description = "Security group for Database"
+  vpc_id      = aws_vpc.main_vpc.id
+
+  egress {
+    from_port        = 0
+    to_port          = 0
+    protocol         = "-1"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  tags = { Name = "${local.name_prefix}-db-sg" }
 }
 
 # EC2 Instance Connect Endpoint Security Group
@@ -588,15 +604,6 @@ resource "aws_ec2_instance_connect_endpoint" "main" {
   preserve_client_ip  = false  # Required for dual-stack (IPv4+IPv6) subnets
   
   tags = { Name = "${local.name_prefix}-eic-endpoint" }
-}
-
-resource "aws_security_group_rule" "lb_ingress_from_ecs" {
-  type                     = "ingress"
-  from_port                = 0
-  to_port                  = 0
-  protocol                 = "-1"
-  security_group_id        = aws_security_group.lb_sg.id
-  source_security_group_id = aws_security_group.api_ecs_sg.id
 }
 
 # Public ingress rules for LB instance (HTTP and HTTPS only)
@@ -633,24 +640,80 @@ resource "aws_security_group_rule" "lb_ingress_ssh_from_eic" {
   description              = "Allow SSH from EIC Endpoint"
 }
 
-resource "aws_security_group_rule" "api_ecs_ingress_from_lb" {
-  type                     = "ingress"
-  from_port                = 0
-  to_port                  = 0
-  protocol                 = "-1"
-  security_group_id        = aws_security_group.api_ecs_sg.id
-  source_security_group_id = aws_security_group.lb_sg.id
-}
-
-# SSH from EC2 Instance Connect Endpoint for API ECS
-resource "aws_security_group_rule" "api_ecs_ingress_ssh_from_eic" {
+# SSH from EC2 Instance Connect Endpoint for DB
+resource "aws_security_group_rule" "db_ingress_ssh_from_eic" {
   type                     = "ingress"
   from_port                = 22
   to_port                  = 22
   protocol                 = "tcp"
-  security_group_id        = aws_security_group.api_ecs_sg.id
+  security_group_id        = aws_security_group.db_sg.id
   source_security_group_id = aws_security_group.eic_endpoint_sg.id
   description              = "Allow SSH from EIC Endpoint"
+}
+
+# SSH from EC2 Instance Connect Endpoint for API ECS
+resource "aws_security_group_rule" "api_ingress_ssh_from_eic" {
+  type                     = "ingress"
+  from_port                = 22
+  to_port                  = 22
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.api_sg.id
+  source_security_group_id = aws_security_group.eic_endpoint_sg.id
+  description              = "Allow SSH from EIC Endpoint"
+}
+
+resource "aws_security_group_rule" "api_ingress_from_lb" {
+  type                     = "ingress"
+  from_port                = 0
+  to_port                  = 0
+  protocol                 = "-1"
+  security_group_id        = aws_security_group.api_sg.id
+  source_security_group_id = aws_security_group.lb_sg.id
+}
+
+resource "aws_security_group_rule" "lb_ingress_from_api" {
+  type                     = "ingress"
+  from_port                = 0
+  to_port                  = 0
+  protocol                 = "-1"
+  security_group_id        = aws_security_group.lb_sg.id
+  source_security_group_id = aws_security_group.api_sg.id
+}
+
+resource "aws_security_group_rule" "lb_ingress_from_db" {
+  type                     = "ingress"
+  from_port                = 0
+  to_port                  = 0
+  protocol                 = "-1"
+  security_group_id        = aws_security_group.lb_sg.id
+  source_security_group_id = aws_security_group.db_sg.id
+}
+
+resource "aws_security_group_rule" "db_ingress_from_api" {
+  type                     = "ingress"
+  from_port                = 0
+  to_port                  = 0
+  protocol                 = "-1"
+  security_group_id        = aws_security_group.db_sg.id
+  source_security_group_id = aws_security_group.api_sg.id
+}
+
+resource "aws_security_group_rule" "db_ingress_from_lb" {
+  type                     = "ingress"
+  from_port                = 0
+  to_port                  = 0
+  protocol                 = "-1"
+  security_group_id        = aws_security_group.db_sg.id
+  source_security_group_id = aws_security_group.lb_sg.id
+}
+
+resource "aws_security_group_rule" "api_ingress_from_db" {
+  type                     = "ingress"
+  from_port                = 0
+  to_port                  = 0
+  protocol                 = "-1"
+  security_group_id        = aws_security_group.api_sg.id
+  source_security_group_id = aws_security_group.db_sg.id
 }
 
 # --------------------------------------------------------------------------------
@@ -980,7 +1043,7 @@ resource "aws_launch_template" "api_ecs_lt" {
   network_interfaces {
     associate_public_ip_address = false
     ipv6_address_count          = 1
-    security_groups             = [aws_security_group.api_ecs_sg.id]
+    security_groups             = [aws_security_group.api_sg.id]
   }
 
   block_device_mappings {
@@ -1392,43 +1455,6 @@ resource "aws_ebs_volume" "db_data" {
   }
 }
 
-# 11.3 DB Security Group
-resource "aws_security_group" "db_sg" {
-  name        = "${local.name_prefix}-db-sg"
-  description = "Security group for Database"
-  vpc_id      = aws_vpc.main_vpc.id
-
-  egress {
-    from_port        = 0
-    to_port          = 0
-    protocol         = "-1"
-    cidr_blocks      = ["0.0.0.0/0"]
-    ipv6_cidr_blocks = ["::/0"]
-  }
-
-  tags = { Name = "${local.name_prefix}-db-sg" }
-}
-
-resource "aws_security_group_rule" "db_ingress_from_ecs" {
-  type                     = "ingress"
-  from_port                = 5432
-  to_port                  = 5432
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.db_sg.id
-  source_security_group_id = aws_security_group.api_ecs_sg.id
-}
-
-# SSH from EC2 Instance Connect Endpoint for DB
-resource "aws_security_group_rule" "db_ingress_ssh_from_eic" {
-  type                     = "ingress"
-  from_port                = 22
-  to_port                  = 22
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.db_sg.id
-  source_security_group_id = aws_security_group.eic_endpoint_sg.id
-  description              = "Allow SSH from EIC Endpoint"
-}
-
 # --------------------------------------------------------------------------------
 # CloudWatch Log Groups (with Retention Policy)
 # --------------------------------------------------------------------------------
@@ -1448,16 +1474,16 @@ resource "aws_ecs_task_definition" "db_task" {
   requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
   task_role_arn            = aws_iam_role.db_task_role.arn
-  cpu                      = 2048
+  cpu                      = 512
   # t4g.nano report memory of 418 MB available
-  memory                   = 418
+  memory                   = 256
 
   container_definitions = jsonencode([
     {
       name      = "db"
       image     = "postgres:17-alpine"
       cpu       = 0
-      memory    = 418 
+      memory    = 84 
       essential = true
       
       environment = [
@@ -1787,7 +1813,6 @@ output "vpc_id" { value = aws_vpc.main_vpc.id }
 output "ecs_cluster_name" { value = aws_ecs_cluster.main_cluster.name }
 output "lb_public_subnets" { value = aws_subnet.public_subnets[*].id }
 output "lb_security_group" { value = aws_security_group.lb_sg.id }
-output "api_security_group" { value = aws_security_group.api_ecs_sg.id }
+output "api_security_group" { value = aws_security_group.api_sg.id }
 output "haproxy_config_bucket_name" { value = aws_s3_bucket.haproxy_config_bucket.id }
 output "ecs_task_execution_role_arn" { value = aws_iam_role.ecs_task_execution_role.arn }
-
