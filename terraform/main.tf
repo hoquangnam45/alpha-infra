@@ -27,11 +27,11 @@
 #    - Goal: Maximize cost efficiency using `t4g.nano` (ARM64) Spot Instances.
 #    - Constraint: `t4g.nano` lacks ENI Trunking support (limited ENI capacity).
 #    - Solution:
-#      * Essential Services (LB): Use `awsvpc` mode + `distinctInstance` placement.
+#      * Essential Services (LB, DB): Use `awsvpc` mode + `distinctInstance` placement.
 #        - Dedicated ENI per task = Dedicated IP (public/private).
-#        - `distinctInstance` ensures we don't exhaust instance ENIs.
-#        - Benefits: Avoids "Service Connect tax" (sidecar overhead) and internal LBs.
-#          Allows running Public ECS tasks on Private EC2 instances (better packing/cost).
+#        - `distinctInstance` enforces strict 1-task-per-host placement:
+#          * DB: Essential for exclusive access to the host-initialized persistent EBS volume mount.
+#          * LB: Essential because `t4g.nano` supports only 1 attachment ENI (max 1 `awsvpc` task per host).
 #      * Standard Services (API): Use `bridge` mode.
 #        - Share instance ENI.
 #        - Use Service Connect / Internal LB for routing.
@@ -42,20 +42,27 @@
 #   * Stats page available on port 8404 used for local health check.
 #   * Service Discovery: `lb` alias (A Record).
 #   * Config: Fetches SSL Certs and Public Backend Config from SSM/S3 on startup.
-#   * DNS: Dynamic Cloudflare AAAA record updates via EventBridge + Lambda.
-#     - Domain: "api-${local.name_prefix}.alphabkteam.ovh" (defined in locals.application_domain).
-#     - Trigger: EventBridge (ECS Task State Change: RUNNING).
-#     - Logic: Extracts Public IPv6 from Event Payload -> Updates Cloudflare.
+#   * DNS Mechanism: Dynamic Cloudflare AAAA record updates via EventBridge + Lambda.
+#     - Problem: ECS tasks in `awsvpc` mode on Spot Instances receive dynamic public IPv6 addresses that change on every deployment/restart.
+#     - Solution: Automated DNS sync pipeline:
+#       1. ECS Task State Change Event (RUNNING) triggers EventBridge Rule.
+#       2. Lambda function receives event, extracts the new Public IPv6 address.
+#       3. Lambda updates the Cloudflare DNS record for "api-${local.name_prefix}..." to point to the new IP.
 #     - Logging: CloudWatch Logs (/aws/lambda/dev-alpha-cloudflare-updater) with 7-day retention.
 #   * Logging: CloudWatch Logs (/ecs/lb) with 7-day retention.
 #   * Architecture:
-#     - Public Backends: Managed via S3
-#       * File: /etc/haproxy/conf.d/02-public-backends.cfg
+#     - HAProxy Config: Managed via S3
+#       * Files: All configuration files
 #       * Source: S3 bucket (dev-alpha-haproxy-config-{account-id})
 #       * Fetched by Container Entrypoint on startup
 #   * Routing:
-#     - Public API (Port 80):   Routes from S3 config
-#     - Statistics (Port 8404):   HAProxy stats dashboard
+#     - Public Traffic (Port 80):   Load-balancing for external requests
+#     - Internal Traffic (Port 8080): Load-balancing for internal service-to-service calls
+#     - Statistics (Port 8404):     HAProxy stats dashboard
+#   * Benefits:
+#     - Avoids "Service Connect tax" (sidecar overhead) by being the centralized internal LB that other services connect to,
+#       handling the task of resolving SRV DNS records for internal service-to-service calls.
+#     - Improves packing/cost by running Public LB tasks on the shared private instance fleet instead of dedicated public EC2 instances.
 #
 # Tier 2: Private (API Layer)
 # - Note: Services in private subnets can run in `bridge` networking mode combined with 
