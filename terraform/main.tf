@@ -835,7 +835,7 @@ resource "aws_ecs_capacity_provider" "api_ecs_cp" {
       status                    = "ENABLED"
       target_capacity           = 100
     }
-    managed_termination_protection = "DISABLED"
+    managed_termination_protection = "ENABLED"
   }
 }
 
@@ -850,7 +850,7 @@ resource "aws_ecs_capacity_provider" "lb_ecs_cp" {
       status                    = "ENABLED"
       target_capacity           = 100
     }
-    managed_termination_protection = "DISABLED"
+    managed_termination_protection = "ENABLED"
   }
 }
 
@@ -865,7 +865,7 @@ resource "aws_ecs_capacity_provider" "db_ecs_cp" {
       status                    = "ENABLED"
       target_capacity           = 100
     }
-    managed_termination_protection = "DISABLED"
+    managed_termination_protection = "ENABLED"
   }
 }
 
@@ -1241,6 +1241,7 @@ resource "aws_autoscaling_group" "lb_ecs_asg" {
   min_size            = 0
   max_size            = 2
   capacity_rebalance  = true
+  protect_from_scale_in = true
 
   depends_on = [aws_ecs_account_setting_default.trunking]
 
@@ -1288,8 +1289,8 @@ resource "aws_autoscaling_group" "api_ecs_asg" {
   desired_capacity      = 0
   min_size              = 0
   max_size              = 3
-  protect_from_scale_in = false 
   capacity_rebalance    = true
+  protect_from_scale_in = true
 
   depends_on = [aws_ecs_account_setting_default.trunking]
 
@@ -1340,6 +1341,7 @@ resource "aws_autoscaling_group" "db_ecs_asg" {
   desired_capacity    = 1
   min_size            = 1
   max_size            = 2
+  protect_from_scale_in = true
 
   depends_on = [aws_ecs_account_setting_default.trunking]
   
