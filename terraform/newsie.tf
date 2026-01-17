@@ -337,15 +337,15 @@ resource "aws_ecs_task_definition" "newsie_task" {
   requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
   task_role_arn            = aws_iam_role.newsie_task_role.arn
-  cpu                      = 128
-  memory                   = 84
+  cpu                      = 512
+  memory                   = 103
 
   container_definitions = jsonencode([
     {
       name      = "newsie"
       image     = "${replace(replace(aws_ecr_repository.newsie_ecr.repository_url, ".amazonaws.com", ".on.aws"), ".dkr.ecr.", ".dkr-ecr.")}:latest"
       cpu       = 0
-      memory    = 84
+      memory    = 103
       essential = true
 
       environment = []

@@ -209,12 +209,45 @@ cp /usr/bin/ssm-session-worker /var/lib/ecs/deps/execute-command/bin/$SSM_VER/
 # Configure Docker for IPv6
 echo "Configuring Docker daemon for IPv6..."
 mkdir -p /etc/docker
+# Enable IPv6 support in Docker, and config docker to
+# setup forwarding rule to allow containers to forward
+# the traffic from containers to the host. This is required
+# for containers running bridge networking mode in ipv6 only
+# subnets to access the internet. BUT, unlike ipv4, docker 
+# does not setup masquerading forward rule on the host 
+# for ipv6, since ipv6 is designed to be ubiquitous without
+# needing masquerading, so we need to setup it manually
+#
+# Visualize:
+# When a container sends IPv6 traffic:
+# container → docker0 → host → eth0 → internet
+# Linux will drop it by default unless you allow forwarding.
+# Docker with ipv6 enabled inserts rules like:
+# ip6tables -A FORWARD -i docker0 -o eth0 -j ACCEPT
+# ip6tables -A FORWARD -i eth0 -o docker0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+# 
+# We need to add our own masquerading rule to allow containers
+# to use the host public ipv6 address to access the internet.
+# ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
+# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 cat > /etc/docker/daemon.json <<DOCKER_CONFIG
 {
   "ipv6": true,
-  "fixed-cidr-v6": "fd00::/80"
+  "fixed-cidr-v6": "fd00::/80",
+  "ip6tables": true,
+  "experimental": true
 }
 DOCKER_CONFIG
+ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
+sudo service ip6tables save
+# Enable the Service: This ensures the rules restore on boot.
+systemctl enable --now ip6tables
+
+# Configure systemd-resolved
+echo "Configuring systemd-resolved..."
+mkdir -p /etc/systemd/resolved.conf.d
+aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
+systemctl restart systemd-resolved
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -265,12 +298,45 @@ cp /usr/bin/ssm-session-worker /var/lib/ecs/deps/execute-command/bin/$SSM_VER/
 # Configure Docker for IPv6
 echo "Configuring Docker daemon for IPv6..."
 mkdir -p /etc/docker
+# Enable IPv6 support in Docker, and config docker to
+# setup forwarding rule to allow containers to forward
+# the traffic from containers to the host. This is required
+# for containers running bridge networking mode in ipv6 only
+# subnets to access the internet. BUT, unlike ipv4, docker 
+# does not setup masquerading forward rule on the host 
+# for ipv6, since ipv6 is designed to be ubiquitous without
+# needing masquerading, so we need to setup it manually
+#
+# Visualize:
+# When a container sends IPv6 traffic:
+# container → docker0 → host → eth0 → internet
+# Linux will drop it by default unless you allow forwarding.
+# Docker with ipv6 enabled inserts rules like:
+# ip6tables -A FORWARD -i docker0 -o eth0 -j ACCEPT
+# ip6tables -A FORWARD -i eth0 -o docker0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+# 
+# We need to add our own masquerading rule to allow containers
+# to use the host public ipv6 address to access the internet.
+# ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
+# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 cat > /etc/docker/daemon.json <<DOCKER_CONFIG
 {
   "ipv6": true,
-  "fixed-cidr-v6": "fd00::/80"
+  "fixed-cidr-v6": "fd00::/80",
+  "ip6tables": true,
+  "experimental": true
 }
 DOCKER_CONFIG
+ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
+sudo service ip6tables save
+# Enable the Service: This ensures the rules restore on boot.
+systemctl enable --now ip6tables
+
+# Configure systemd-resolved
+echo "Configuring systemd-resolved..."
+mkdir -p /etc/systemd/resolved.conf.d
+aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
+systemctl restart systemd-resolved
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -325,12 +391,45 @@ cp /usr/bin/ssm-session-worker /var/lib/ecs/deps/execute-command/bin/$SSM_VER/
 # Configure Docker for IPv6
 echo "Configuring Docker daemon for IPv6..."
 mkdir -p /etc/docker
+# Enable IPv6 support in Docker, and config docker to
+# setup forwarding rule to allow containers to forward
+# the traffic from containers to the host. This is required
+# for containers running bridge networking mode in ipv6 only
+# subnets to access the internet. BUT, unlike ipv4, docker 
+# does not setup masquerading forward rule on the host 
+# for ipv6, since ipv6 is designed to be ubiquitous without
+# needing masquerading, so we need to setup it manually
+#
+# Visualize:
+# When a container sends IPv6 traffic:
+# container → docker0 → host → eth0 → internet
+# Linux will drop it by default unless you allow forwarding.
+# Docker with ipv6 enabled inserts rules like:
+# ip6tables -A FORWARD -i docker0 -o eth0 -j ACCEPT
+# ip6tables -A FORWARD -i eth0 -o docker0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+# 
+# We need to add our own masquerading rule to allow containers
+# to use the host public ipv6 address to access the internet.
+# ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
+# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 cat > /etc/docker/daemon.json <<DOCKER_CONFIG
 {
   "ipv6": true,
-  "fixed-cidr-v6": "fd00::/80"
+  "fixed-cidr-v6": "fd00::/80",
+  "ip6tables": true,
+  "experimental": true
 }
 DOCKER_CONFIG
+ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
+sudo service ip6tables save
+# Enable the Service: This ensures the rules restore on boot.
+systemctl enable --now ip6tables
+
+# Configure systemd-resolved
+echo "Configuring systemd-resolved..."
+mkdir -p /etc/systemd/resolved.conf.d
+aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
+systemctl restart systemd-resolved
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -995,6 +1094,41 @@ resource "aws_iam_role_policy_attachment" "ecs_task_execution_secrets_attach" {
   policy_arn = aws_iam_policy.ecs_task_execution_secrets_policy.arn
 }
 
+resource "aws_iam_policy" "node_s3_system_config_policy" {
+  name = "${local.name_prefix}-node-s3-system-config-policy"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+          "s3:ListBucket"
+        ]
+        Resource = [
+          "${aws_s3_bucket.system_config_bucket.arn}",
+          "${aws_s3_bucket.system_config_bucket.arn}/*"
+        ]
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "lb_node_system_config_attach" {
+  role       = aws_iam_role.lb_ecs_node_role.name
+  policy_arn = aws_iam_policy.node_s3_system_config_policy.arn
+}
+
+resource "aws_iam_role_policy_attachment" "api_node_system_config_attach" {
+  role       = aws_iam_role.api_ecs_node_role.name
+  policy_arn = aws_iam_policy.node_s3_system_config_policy.arn
+}
+
+resource "aws_iam_role_policy_attachment" "db_node_system_config_attach" {
+  role       = aws_iam_role.db_ecs_node_role.name
+  policy_arn = aws_iam_policy.node_s3_system_config_policy.arn
+}
+
 # --------------------------------------------------------------------------------
 # 5. Launch Templates
 # --------------------------------------------------------------------------------
@@ -1280,6 +1414,29 @@ resource "aws_s3_bucket_versioning" "haproxy_config_bucket_versioning" {
   versioning_configuration { status = "Enabled" }
 }
 
+# System Config Bucket
+resource "aws_s3_bucket" "system_config_bucket" {
+  bucket        = "${local.name_prefix}-system-config-${local.account_id}"
+  force_destroy = true
+  tags = { Name = "${local.name_prefix}-system-config" }
+}
+
+resource "aws_s3_bucket_public_access_block" "system_config_bucket_block" {
+  bucket                  = aws_s3_bucket.system_config_bucket.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_object" "systemd_resolved_configs" {
+  for_each = fileset("${path.module}/systemd_resolved_config", "*")
+  bucket   = aws_s3_bucket.system_config_bucket.id
+  key      = "systemd_resolved/${each.value}"
+  source   = "${path.module}/systemd_resolved_config/${each.value}"
+  etag     = filemd5("${path.module}/systemd_resolved_config/${each.value}")
+}
+
 # --------------------------------------------------------------------------------
 # 8. SSM Parameter Store (Secrets)
 # --------------------------------------------------------------------------------
@@ -1474,16 +1631,16 @@ resource "aws_ecs_task_definition" "db_task" {
   requires_compatibilities = ["EC2"]
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
   task_role_arn            = aws_iam_role.db_task_role.arn
-  cpu                      = 512
+  cpu                      = 2048
   # t4g.nano report memory of 418 MB available
-  memory                   = 256
+  memory                   = 414
 
   container_definitions = jsonencode([
     {
       name      = "db"
       image     = "postgres:17-alpine"
       cpu       = 0
-      memory    = 84 
+      memory    = 414
       essential = true
       
       environment = [
@@ -1579,7 +1736,7 @@ resource "aws_ecs_task_definition" "lb_task" {
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
   task_role_arn            = aws_iam_role.lb_task_role.arn
   cpu                      = 512
-  memory                   = 128
+  memory                   = 103
 
   container_definitions = jsonencode([
     {
@@ -1587,7 +1744,7 @@ resource "aws_ecs_task_definition" "lb_task" {
       image     = "haproxy:lts-alpine"
       user      = "root"
       cpu       = 0
-      memory    = 128
+      memory    = 103
       essential = true
       
       secrets = [
