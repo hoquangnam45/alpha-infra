@@ -243,8 +243,7 @@ cat > /etc/docker/daemon.json <<DOCKER_CONFIG
   "ipv6": true,
   "fixed-cidr-v6": "fd00::/80",
   "ip6tables": true,
-  "experimental": true,
-  "dns": ["172.17.0.1"]
+  "experimental": true
 }
 DOCKER_CONFIG
 ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
@@ -336,8 +335,7 @@ cat > /etc/docker/daemon.json <<DOCKER_CONFIG
   "ipv6": true,
   "fixed-cidr-v6": "fd00::/80",
   "ip6tables": true,
-  "experimental": true,
-  "dns": ["172.17.0.1"]
+  "experimental": true
 }
 DOCKER_CONFIG
 ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
@@ -433,8 +431,7 @@ cat > /etc/docker/daemon.json <<DOCKER_CONFIG
   "ipv6": true,
   "fixed-cidr-v6": "fd00::/80",
   "ip6tables": true,
-  "experimental": true,
-  "dns": ["172.17.0.1"]
+  "experimental": true
 }
 DOCKER_CONFIG
 ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE

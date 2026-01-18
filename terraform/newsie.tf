@@ -357,6 +357,13 @@ resource "aws_ecs_task_definition" "newsie_task" {
         { name = "QUARKUS_DATASOURCE_JDBC_URL", valueFrom = aws_ssm_parameter.newsie_db_url.arn }
       ]
 
+      # Use host's systemd-resolved Stub Listener for split-horizon DNS routing.
+      # 172.17.0.1 is the Docker bridge gateway where DNSStubListenerExtra is configured.
+      # This enables NAT64 routing (discord.com -> NAT64 DNS) while keeping internal
+      # services (*.internal -> VPC DNS) working. awsvpc tasks don't use this setting
+      # and rely on VPC DNS (10.0.0.2) directly.
+      dnsServers = ["172.17.0.1"]
+
       portMappings = [
         {
           containerPort = 8080
