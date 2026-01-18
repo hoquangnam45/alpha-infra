@@ -818,6 +818,49 @@ resource "aws_security_group_rule" "api_ingress_from_db" {
 # --------------------------------------------------------------------------------
 # 3. ECS Cluster & Capacity Provider
 # --------------------------------------------------------------------------------
+#
+# --------------------------------------------------------------------------------
+# ARCHITECTURE NOTE: ECS SCALING & PROTECTION MECHANISMS
+# --------------------------------------------------------------------------------
+# This setup relies on 3 distinct ECS features working in unison.
+#
+# 1. MANAGED SCALING
+#    - Problem:   Manual calculation of needed instances is error-prone and slow.
+#    - Solution:  Automatically calculates N instances needed for M tasks.
+#    - Component: Capacity Provider Reservation Metric (CloudWatch).
+#    - Mechanism: ECS creates an Automatic Scaling Policy attached to the ASG.
+#                 This Policy reads the CloudWatch Alarms (High/Low) and adjusts `DesiredCapacity`.
+#                 Formula: (Required / Active) * 100. Target = 100.
+#    - Failure Mode: "Silent Failure" can occur if the ASG Scaling Policy is linked to an old/deleted
+#                    ECS Cluster ID (orphaned). Alarms fire, but the Policy ignores them.
+#                    Fix: Refresh/Recreate the Capacity Provider Association.
+#                    Debug: View ECS Cluster "Infrastructure" -> "Capacity Providers" (Must be ACTIVE).
+#                           View ASG "Automatic Scaling" tab -> Check for "Target Tracking Policy".
+#                           Or CLI: `aws ecs describe-clusters --clusters <name> --include ATTACHMENTS`
+#                           Look for `status="FAILED"` or `details` with "ResourceNotFoundException".
+#    - Visibility: CloudWatch Alarms (High/Low) & ASG Scaling Policies tab.
+#
+# 2. MANAGED PROTECTION & DRAINING
+#    - Problem:   ASG kills instances strictly by age/zone. If it kills an instance with tasks:
+#                 1. Tasks die abruptly.
+#                 2. ECS Scheduler sees task failure and PENDING tasks.
+#                 3. ECS Scale-Out triggers to place these tasks on a NEW instance.
+#                 Result: "Oscillation" (Scale In -> Kill -> Scale Out) with no net scale down.
+#                 NOTE: Even with Managed Draining, without Protection, tasks may not be rescheduled
+#                 to remaining instances in time before termination, preventing true graceful scaling.
+#    - Solution:  Prevents ASG from terminating instances until ECS has safely drained them.
+#    - Component: AmazonECSManaged Tag + ECS Control Plane + IAM + Lifecycle Hook.
+#    - Mechanism: 
+#                 [MANAGED PROTECTION] ECS proactively calls `SetInstanceProtection=true` on busy instances
+#                                      to BLOCK termination. (Uses Role `AWSServiceRoleForECS`).
+#                                      It calls `SetInstanceProtection=false` when NO tasks are running.
+#                                      CRITICAL: IAM Condition `Null: { AmazonECSManaged: false }` REQUIRES tag presence.
+#                 [MANAGED DRAINING]   When ASG terminates an instance (e.g. empty or unprotected):
+#                                      1. Hook triggers `Terminating:Wait`.
+#                              2. EventBridge signals ECS -> ECS safely drains tasks.
+#                              3. ECS calls `CompleteLifecycleAction` to finish termination.
+#    - Visibility: CloudTrail (`SetInstanceProtection`), ASG Activity (Hook), EventBridge Metrics.
+# --------------------------------------------------------------------------------
 
 resource "aws_ecs_cluster" "main_cluster" {
   name = local.cluster_name
@@ -1270,6 +1313,12 @@ resource "aws_autoscaling_group" "lb_ecs_asg" {
     propagate_at_launch = true
   }
 
+  tag {
+    key                 = "AmazonECSManaged"
+    value               = "true"
+    propagate_at_launch = true
+  }
+
   instance_refresh {
     strategy = "Rolling"
     preferences {
@@ -1321,6 +1370,12 @@ resource "aws_autoscaling_group" "api_ecs_asg" {
     propagate_at_launch = true
   }
 
+  tag {
+    key                 = "AmazonECSManaged"
+    value               = "true"
+    propagate_at_launch = true
+  }
+
   instance_refresh {
     strategy = "Rolling"
     preferences {
@@ -1367,6 +1422,12 @@ resource "aws_autoscaling_group" "db_ecs_asg" {
   tag {
     key                 = "Name"
     value               = "${local.name_prefix}-db-ecs-node"
+    propagate_at_launch = true
+  }
+
+  tag {
+    key                 = "AmazonECSManaged"
+    value               = "true"
     propagate_at_launch = true
   }
 
