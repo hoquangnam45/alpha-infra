@@ -459,27 +459,15 @@ echo ECS_ENABLE_HIGH_DENSITY_ENI=true >> /etc/ecs/ecs.config
 echo ECS_ENABLE_TASK_IAM_ROLE=true >> /etc/ecs/ecs.config
 echo ECS_ENABLE_TASK_IAM_ROLE_NETWORK_HOST=true >> /etc/ecs/ecs.config
 
-# 3. AWS API Takeover (Self-Healing Volume Attachment)
-echo "Starting AWS API Takeover..."
+# 3. Wait for Volume Availability (Non-Aggressive)
+echo "Waiting for volume to become available..."
 
 TOKEN=$(curl -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
 INSTANCE_ID=$(curl -H "X-aws-ec2-metadata-token: $TOKEN" -s http://169.254.169.254/latest/meta-data/instance-id)
 
-# Force Detach Volume from any previous instance
+# Wait for volume to become available (no force detach)
 echo "Checking volume state..."
-VOLUME_STATE=$(aws ec2 describe-volumes --volume-ids $VOLUME_ID --region $REGION --query "Volumes[0].State" --output text)
-ATTACH_STATE=$(aws ec2 describe-volumes --volume-ids $VOLUME_ID --region $REGION --query "Volumes[0].Attachments[0].State" --output text)
-
-echo "Volume State: $VOLUME_STATE (Attachment: $ATTACH_STATE)"
-
-if [ "$ATTACH_STATE" == "attached" ] || [ "$ATTACH_STATE" == "attaching" ]; then
-  echo "Volume is currently attached. Forcing detach..."
-  aws ec2 detach-volume --volume-id $VOLUME_ID --force --region $REGION
-  
-  # Wait for detach
-  echo "Waiting for volume to detach..."
-  aws ec2 wait volume-available --volume-ids $VOLUME_ID --region $REGION
-fi
+aws ec2 wait volume-available --volume-ids $VOLUME_ID --region $REGION
 
 echo "Attaching volume to self..."
 aws ec2 attach-volume --volume-id $VOLUME_ID --instance-id $INSTANCE_ID --device /dev/sdf --region $REGION
