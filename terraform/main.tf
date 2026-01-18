@@ -250,7 +250,7 @@ ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
 sudo service ip6tables save
 # Enable the Service: This ensures the rules restore on boot.
 systemctl enable --now ip6tables
-systemctl start docker
+systemctl enable --now docker
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -342,7 +342,7 @@ ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
 sudo service ip6tables save
 # Enable the Service: This ensures the rules restore on boot.
 systemctl enable --now ip6tables
-systemctl start docker
+systemctl enable --now docker
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -438,7 +438,7 @@ ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
 sudo service ip6tables save
 # Enable the Service: This ensures the rules restore on boot.
 systemctl enable --now ip6tables
-systemctl start docker
+systemctl enable --now docker
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
