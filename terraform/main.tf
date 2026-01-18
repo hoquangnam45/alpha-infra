@@ -1260,7 +1260,6 @@ resource "aws_launch_template" "db_ecs_lt" {
 
   network_interfaces {
     associate_public_ip_address = false
-    ipv4_address_count          = 1
     ipv6_address_count          = 1
     security_groups             = [aws_security_group.db_sg.id]
   }
