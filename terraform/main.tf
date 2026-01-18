@@ -23,7 +23,7 @@
 #
 # 3. ECS Strategy (t4g.nano):
 #    - Cluster: "dev-alpha-be-cluster"
-#    - Cloud Map Namespace: "dev-alpha.local" (Private DNS in VPC)
+#    - Cloud Map Namespace: "dev-alpha.internal" (Private DNS in VPC)
 #    - Goal: Maximize cost efficiency using `t4g.nano` (ARM64) Spot Instances.
 #    - Constraint: `t4g.nano` lacks ENI Trunking support (limited ENI capacity).
 #    - Solution:
@@ -188,6 +188,14 @@ echo ">>> STARTING LB INSTANCE CONFIGURATION <<<"
 REGION="${local.region}"
 CLUSTER_NAME="${local.cluster_name}"
 
+# Configure systemd-resolved FIRST (before Docker installation)
+echo "Configuring systemd-resolved..."
+mkdir -p /etc/systemd/resolved.conf.d
+aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+systemctl restart systemd-resolved
+resolvectl flush-caches
+
 # Install Dependencies
 echo "Installing dependencies..."
 dnf update -y
@@ -235,19 +243,15 @@ cat > /etc/docker/daemon.json <<DOCKER_CONFIG
   "ipv6": true,
   "fixed-cidr-v6": "fd00::/80",
   "ip6tables": true,
-  "experimental": true
+  "experimental": true,
+  "dns": ["172.17.0.1"]
 }
 DOCKER_CONFIG
 ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
 sudo service ip6tables save
 # Enable the Service: This ensures the rules restore on boot.
 systemctl enable --now ip6tables
-
-# Configure systemd-resolved
-echo "Configuring systemd-resolved..."
-mkdir -p /etc/systemd/resolved.conf.d
-aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
-systemctl restart systemd-resolved
+systemctl start docker
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -278,6 +282,14 @@ exec > >(tee /var/log/user-data.log|logger -t user-data -s 2>/dev/console) 2>&1
 echo ">>> STARTING API INSTANCE CONFIGURATION <<<"
 
 CLUSTER_NAME="${local.cluster_name}"
+
+# Configure systemd-resolved FIRST (before Docker installation)
+echo "Configuring systemd-resolved..."
+mkdir -p /etc/systemd/resolved.conf.d
+aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+systemctl restart systemd-resolved
+resolvectl flush-caches
 
 dnf update -y
 dnf install -y ecs-init ecs-service-connect-agent docker iptables-services iproute-tc
@@ -324,19 +336,15 @@ cat > /etc/docker/daemon.json <<DOCKER_CONFIG
   "ipv6": true,
   "fixed-cidr-v6": "fd00::/80",
   "ip6tables": true,
-  "experimental": true
+  "experimental": true,
+  "dns": ["172.17.0.1"]
 }
 DOCKER_CONFIG
 ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
 sudo service ip6tables save
 # Enable the Service: This ensures the rules restore on boot.
 systemctl enable --now ip6tables
-
-# Configure systemd-resolved
-echo "Configuring systemd-resolved..."
-mkdir -p /etc/systemd/resolved.conf.d
-aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
-systemctl restart systemd-resolved
+systemctl start docker
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -369,6 +377,14 @@ REGION="${local.region}"
 VOLUME_ID="${aws_ebs_volume.db_data.id}"
 MOUNT_POINT="/mnt/data"
 CLUSTER_NAME="${local.cluster_name}"
+
+# Configure systemd-resolved FIRST (before Docker installation)
+echo "Configuring systemd-resolved..."
+mkdir -p /etc/systemd/resolved.conf.d
+aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+systemctl restart systemd-resolved
+resolvectl flush-caches
 
 # 1. Install Dependencies (ECS Agent, Docker, AWS CLI)
 echo "Installing dependencies..."
@@ -417,19 +433,15 @@ cat > /etc/docker/daemon.json <<DOCKER_CONFIG
   "ipv6": true,
   "fixed-cidr-v6": "fd00::/80",
   "ip6tables": true,
-  "experimental": true
+  "experimental": true,
+  "dns": ["172.17.0.1"]
 }
 DOCKER_CONFIG
 ip6tables -t nat -A POSTROUTING -s fd00::/80 -o eth0 -j MASQUERADE
 sudo service ip6tables save
 # Enable the Service: This ensures the rules restore on boot.
 systemctl enable --now ip6tables
-
-# Configure systemd-resolved
-echo "Configuring systemd-resolved..."
-mkdir -p /etc/systemd/resolved.conf.d
-aws s3 sync s3://${aws_s3_bucket.system_config_bucket.id}/systemd_resolved /etc/systemd/resolved.conf.d
-systemctl restart systemd-resolved
+systemctl start docker
 
 # Configure AWS CLI for dual-stack (IPv4 + IPv6) needs because we use ipv6 only 
 # subnets, and allow ecs agent to access ipv6 for it to its thing
@@ -1607,7 +1619,7 @@ resource "aws_ssm_parameter" "cloudflare_zone_id" {
 # --------------------------------------------------------------------------------
 
 resource "aws_service_discovery_private_dns_namespace" "main" {
-  name        = "${local.name_prefix}.local"
+  name        = "${local.name_prefix}.internal"
   description = "Service discovery namespace for ${local.project} ${local.environment}"
   vpc         = aws_vpc.main_vpc.id
 }
