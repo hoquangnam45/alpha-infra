@@ -41,7 +41,7 @@
 #   * Listens on port 80/443 (HTTP/HTTPS) from Cloudflare IPs only (IPv4/IPv6).
 #   * Stats page available on port 8404 used for local health check.
 #   * Service Discovery: `lb` alias (A Record).
-#   * Config: Fetches SSL Certs and Public Backend Config from SSM/S3 on startup.
+#   * Config: Fetches Backend Config from S3 on startup.
 #   * DNS Mechanism: Dynamic Cloudflare AAAA record updates via EventBridge + Lambda.
 #     - Problem: ECS tasks in `awsvpc` mode on Spot Instances receive dynamic public IPv6 addresses that change on every deployment/restart.
 #     - Solution: Automated DNS sync pipeline:
@@ -89,7 +89,6 @@
 #                      Stores public backend configurations for HAProxy
 # - SSM Parameter Store: Secrets stored as individual SecureString parameters
 #   * Database: /dev-alpha/db/root/{username,password,db-name}
-#   * SSL Certificates: /dev-alpha/ssl/{cert,key} (base64-encoded)
 #   * Cloudflare: /dev-alpha/cloudflare/{api-token,zone-id}
 # - ECR Repository: Fixed name for container images (Scan on Push enabled).
 # - EBS Volumes: Persistent storage for PostgreSQL data (separate from root).
@@ -702,7 +701,7 @@ resource "aws_ec2_instance_connect_endpoint" "main" {
   tags = { Name = "${local.name_prefix}-eic-endpoint" }
 }
 
-# Public ingress rules for LB instance (HTTP and HTTPS only)
+# Public ingress rules for LB instance (from cloudflare + HTTP only)
 resource "aws_security_group_rule" "lb_ingress_http" {
   type              = "ingress"
   from_port         = 80
@@ -712,17 +711,6 @@ resource "aws_security_group_rule" "lb_ingress_http" {
   cidr_blocks       = data.cloudflare_ip_ranges.cloudflare.ipv4_cidr_blocks
   ipv6_cidr_blocks  = data.cloudflare_ip_ranges.cloudflare.ipv6_cidr_blocks
   description       = "Allow HTTP from Cloudflare"
-}
-
-resource "aws_security_group_rule" "lb_ingress_https" {
-  type              = "ingress"
-  from_port         = 443
-  to_port           = 443
-  protocol          = "tcp"
-  security_group_id = aws_security_group.lb_sg.id
-  cidr_blocks       = data.cloudflare_ip_ranges.cloudflare.ipv4_cidr_blocks
-  ipv6_cidr_blocks  = data.cloudflare_ip_ranges.cloudflare.ipv6_cidr_blocks
-  description       = "Allow HTTPS from Cloudflare"
 }
 
 # SSH from EC2 Instance Connect Endpoint
@@ -1544,33 +1532,6 @@ resource "aws_ssm_parameter" "root_db_name" {
   tags = { Name = "${local.name_prefix}-root-db-name" }
 }
 
-# SSL certificates
-resource "aws_ssm_parameter" "ssl_cert" {
-  name        = "/${local.name_prefix}/ssl/cert"
-  description = "SSL certificate (base64-encoded) for ${local.project} ${local.environment}"
-  type        = "SecureString"
-  value       = "PLACEHOLDER"
-  
-  lifecycle {
-    ignore_changes = [value]
-  }
-  
-  tags = { Name = "${local.name_prefix}-ssl-cert" }
-}
-
-resource "aws_ssm_parameter" "ssl_key" {
-  name        = "/${local.name_prefix}/ssl/key"
-  description = "SSL private key (base64-encoded) for ${local.project} ${local.environment}"
-  type        = "SecureString"
-  value       = "PLACEHOLDER"
-  
-  lifecycle {
-    ignore_changes = [value]
-  }
-  
-  tags = { Name = "${local.name_prefix}-ssl-key" }
-}
-
 # Cloudflare credentials
 resource "aws_ssm_parameter" "cloudflare_api_token" {
   name        = "/${local.name_prefix}/cloudflare/api-token"
@@ -1806,11 +1767,6 @@ resource "aws_ecs_task_definition" "lb_task" {
       memory    = 103
       essential = true
       
-      secrets = [
-        { name = "SSL_CERT", valueFrom = aws_ssm_parameter.ssl_cert.arn },
-        { name = "SSL_KEY", valueFrom = aws_ssm_parameter.ssl_key.arn }
-      ]
-      
       entrypoint = [
         "/bin/sh",
         "-c",
@@ -1830,17 +1786,7 @@ resource "aws_ecs_task_definition" "lb_task" {
           mkdir -p /etc/haproxy/certs /etc/haproxy/conf.d
           aws s3 sync "s3://$BUCKET" /etc/haproxy/conf.d --delete --region "$REGION"
           
-          # 4. SSL Cert Setup
-          if [ -n "$SSL_CERT" ] && [ -n "$SSL_KEY" ]; then
-            echo "$SSL_CERT" | tr -d ' ' | base64 -d > /etc/haproxy/certs/certificate.pem
-            echo "$SSL_KEY" | tr -d ' ' | base64 -d >> /etc/haproxy/certs/certificate.pem
-            chmod 600 /etc/haproxy/certs/certificate.pem
-            echo "SSL Cert configured from Env."
-          else
-            echo "WARNING: SSL_CERT or SSL_KEY not set!"
-          fi
-          
-          # 5. Handover to HAProxy
+          # 4. Handover to HAProxy
           echo "Starting HAProxy with: $@"
           exec "$0" "$@"
         EOF
@@ -1864,10 +1810,6 @@ resource "aws_ecs_task_definition" "lb_task" {
           containerPort = 80
           protocol      = "tcp"
           name          = "http"
-        },
-        {
-          containerPort = 443
-          protocol      = "tcp"
         },
         {
           containerPort = 8404
