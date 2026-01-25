@@ -348,6 +348,8 @@ resource "aws_ecs_task_definition" "newsie_task" {
       memory    = 103
       essential = true
 
+      command = ["-Djava.net.preferIPv6Addresses=true"]
+
       environment = []
 
       secrets = [
