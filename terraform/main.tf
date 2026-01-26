@@ -656,6 +656,7 @@ resource "aws_security_group" "api_sg" {
     protocol         = "-1"
     cidr_blocks      = ["0.0.0.0/0"]
     ipv6_cidr_blocks = ["::/0"]
+    description      = "Allow all outbound"
   }
   tags = { Name = "${local.name_prefix}-ecs-sg" }
 }
@@ -671,6 +672,7 @@ resource "aws_security_group" "db_sg" {
     protocol         = "-1"
     cidr_blocks      = ["0.0.0.0/0"]
     ipv6_cidr_blocks = ["::/0"]
+    description      = "Allow all outbound"
   }
 
   tags = { Name = "${local.name_prefix}-db-sg" }
@@ -753,6 +755,7 @@ resource "aws_security_group_rule" "api_ingress_from_lb" {
   protocol                 = "-1"
   security_group_id        = aws_security_group.api_sg.id
   source_security_group_id = aws_security_group.lb_sg.id
+  description              = "Allow traffic from LB"
 }
 
 resource "aws_security_group_rule" "lb_ingress_from_api" {
@@ -762,6 +765,7 @@ resource "aws_security_group_rule" "lb_ingress_from_api" {
   protocol                 = "-1"
   security_group_id        = aws_security_group.lb_sg.id
   source_security_group_id = aws_security_group.api_sg.id
+  description              = "Allow traffic from API"
 }
 
 resource "aws_security_group_rule" "lb_ingress_from_db" {
@@ -771,6 +775,7 @@ resource "aws_security_group_rule" "lb_ingress_from_db" {
   protocol                 = "-1"
   security_group_id        = aws_security_group.lb_sg.id
   source_security_group_id = aws_security_group.db_sg.id
+  description              = "Allow traffic from DB"
 }
 
 resource "aws_security_group_rule" "db_ingress_from_api" {
@@ -780,6 +785,7 @@ resource "aws_security_group_rule" "db_ingress_from_api" {
   protocol                 = "-1"
   security_group_id        = aws_security_group.db_sg.id
   source_security_group_id = aws_security_group.api_sg.id
+  description              = "Allow traffic from API"
 }
 
 resource "aws_security_group_rule" "db_ingress_from_lb" {
@@ -789,6 +795,7 @@ resource "aws_security_group_rule" "db_ingress_from_lb" {
   protocol                 = "-1"
   security_group_id        = aws_security_group.db_sg.id
   source_security_group_id = aws_security_group.lb_sg.id
+  description              = "Allow traffic from LB"
 }
 
 resource "aws_security_group_rule" "api_ingress_from_db" {
@@ -798,6 +805,37 @@ resource "aws_security_group_rule" "api_ingress_from_db" {
   protocol                 = "-1"
   security_group_id        = aws_security_group.api_sg.id
   source_security_group_id = aws_security_group.db_sg.id
+  description              = "Allow traffic from DB"
+}
+
+resource "aws_security_group_rule" "lb_ingress_self" {
+  type              = "ingress"
+  from_port         = 0
+  to_port           = 0
+  protocol          = "-1"
+  security_group_id = aws_security_group.lb_sg.id
+  self              = true
+  description       = "Allow traffic from same security group"
+}
+
+resource "aws_security_group_rule" "api_ingress_self" {
+  type              = "ingress"
+  from_port         = 0
+  to_port           = 0
+  protocol          = "-1"
+  security_group_id = aws_security_group.api_sg.id
+  self              = true
+  description       = "Allow traffic from same security group"
+}
+
+resource "aws_security_group_rule" "db_ingress_self" {
+  type              = "ingress"
+  from_port         = 0
+  to_port           = 0
+  protocol          = "-1"
+  security_group_id = aws_security_group.db_sg.id
+  self              = true
+  description       = "Allow traffic from same security group"
 }
 
 # --------------------------------------------------------------------------------
