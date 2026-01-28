@@ -1698,7 +1698,7 @@ resource "aws_ecs_task_definition" "db_task" {
       name      = "db"
       image     = "postgres:17-alpine"
       cpu       = 0
-      memory    = 414
+      memory    = 382
       essential = true
       
       environment = [
@@ -1736,6 +1736,77 @@ resource "aws_ecs_task_definition" "db_task" {
           "awslogs-group"         = "/ecs/db"
           "awslogs-region"        = local.region
           "awslogs-stream-prefix" = "db"
+          "awslogs-create-group"  = "true"
+        }
+      }
+    },
+    {
+      name      = "pgbouncer"
+      image     = "edoburu/pgbouncer:v1.25.1-p0"
+      cpu       = 0
+      memory    = 32
+      essential = false
+
+      environment = [
+        {
+          name  = "DB_HOST"
+          value = "127.0.0.1"
+        },
+        {
+          name  = "DB_PORT"
+          value = "5432"
+        },
+        {
+          name  = "AUTH_TYPE"
+          value = "scram-sha-256"
+        },
+        {
+          name  = "POOL_MODE"
+          value = "transaction" # Best for high concurrency, connections returned to pool after each transaction
+        },
+        {
+          name  = "LISTEN_PORT"
+          value = "6432"
+        },
+        {
+          name  = "LISTEN_ADDR"
+          value = "*"
+        }
+      ]
+
+      secrets = [
+        # Credentials for the default user.
+        # PgBouncer uses these to:
+        # 1. Generate the initial 'userlist.txt' for local auth.
+        # 2. Create the specific database entry in pgbouncer.ini.
+        { name = "DB_PASSWORD", valueFrom = aws_ssm_parameter.root_db_password.arn },
+        { name = "DB_USER", valueFrom = aws_ssm_parameter.root_db_username.arn },
+
+        # 'The Bouncer': This user LOGINs to the real Postgres DB to verify passwords for other users.
+        # Must have read access to pg_shadow (root/superuser has this by default).
+        # Enables "Dynamic Connection Pooling Credentials" -> users can be added in DB without restarting PgBouncer.
+        # If NOT set: You must manually maintain the 'userlist.txt' with respective username and password and reload PgBouncer for every new connection requires new credential.
+        { name = "AUTH_USER", valueFrom = aws_ssm_parameter.root_db_username.arn },
+        
+        # 'The Managers': List of users allowed to access the special 'pgbouncer' virtual admin database.
+        # Can run commands like PAUSE, RELOAD, SHOW STATS.
+        { name = "ADMIN_USERS", valueFrom = aws_ssm_parameter.root_db_username.arn }
+      ]
+
+      portMappings = [
+        {
+          containerPort = 6432
+          protocol      = "tcp"
+          name          = "pgbouncer"
+        }
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = "/ecs/db"
+          "awslogs-region"        = local.region
+          "awslogs-stream-prefix" = "pgbouncer"
           "awslogs-create-group"  = "true"
         }
       }
