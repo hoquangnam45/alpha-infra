@@ -1698,7 +1698,7 @@ resource "aws_ecs_task_definition" "db_task" {
       name      = "db"
       image     = "postgres:17-alpine"
       cpu       = 0
-      memory    = 382
+      memory    = 350
       essential = true
       
       environment = [
@@ -1807,6 +1807,31 @@ resource "aws_ecs_task_definition" "db_task" {
           "awslogs-group"         = "/ecs/db"
           "awslogs-region"        = local.region
           "awslogs-stream-prefix" = "pgbouncer"
+          "awslogs-create-group"  = "true"
+        }
+      }
+    },
+    {
+      name      = "valkey"
+      image     = "valkey/valkey:8-alpine"
+      cpu       = 0
+      memory    = 32
+      essential = false
+
+      portMappings = [
+        {
+          containerPort = 6379
+          protocol      = "tcp"
+          name          = "valkey"
+        }
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = "/ecs/db"
+          "awslogs-region"        = local.region
+          "awslogs-stream-prefix" = "valkey"
           "awslogs-create-group"  = "true"
         }
       }

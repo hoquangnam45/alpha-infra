@@ -350,7 +350,16 @@ resource "aws_ecs_task_definition" "etymo_task" {
 
       command = ["-Djava.net.preferIPv6Addresses=true"]
 
-      environment = []
+      environment = [
+        {
+          name  = "APP_REDIS_ENABLED"
+          value = "true"
+        },
+        {
+          name  = "QUARKUS_REDIS_HOSTS"
+          value = "redis://db.${local.name_prefix}.internal:6379"
+        }
+      ]
 
       secrets = [
         { name = "QUARKUS_DATASOURCE_USERNAME", valueFrom = aws_ssm_parameter.etymo_db_username.arn },
